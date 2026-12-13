@@ -6,6 +6,15 @@
 
 @if (!loading && !!analysis) {
   <section class="content">
+    @if (!analysis.isShadow) {
+      <mat-card class="not-shadow">
+        <mat-card-content>
+          <p class="text-notice">No Mind Flay in this fight. Mind Flay is a Shadow talent, so this priest may not be
+            Shadow: the Mind Flay checks below have nothing to measure.</p>
+        </mat-card-content>
+      </mat-card>
+    }
+
     @if (analysis.scorecard) {
       <scorecard [scorecard]="analysis.scorecard" [targetName]="scorecardTarget"></scorecard>
     }

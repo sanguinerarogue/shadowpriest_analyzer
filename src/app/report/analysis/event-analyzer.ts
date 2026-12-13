@@ -1,15 +1,14 @@
 import { Buff, BuffTrigger, IBuffDetails, IBuffEvent } from 'src/app/logs/models/buff-data';
 import { CastDetails } from 'src/app/report/models/cast-details';
-import { DamageType, GCD_SECONDS, ISpellData, Spell } from 'src/app/logs/models/spell-data';
+import { DamageType, DOWNRANK_CHECK, GCD_SECONDS, ISpellData, Spell } from 'src/app/logs/models/spell-data';
 import { DamageInstance } from 'src/app/report/models/damage-instance';
 import { isFailedHit } from 'src/app/logs/models/hit-type.enum';
-import { IBuffData, ICastData, IDamageData, IEventData } from 'src/app/logs/interfaces';
+import { IBuffData, ICastData, IDamageData, IDebuffData, IEventData } from 'src/app/logs/interfaces';
 import { IDeathLookup } from 'src/app/logs/logs.service';
 import { mapSpellId } from 'src/app/logs/models/spell-id.enum';
 import { matchTarget } from 'src/app/report/analysis/utils';
 import { PlayerAnalysis } from 'src/app/report/models/player-analysis';
 import { ResourceType } from 'src/app/logs/interfaces';
-import { levelBefore } from 'src/app/logs/models/fight-data';
 
 export class EventAnalyzer {
   public static EVENT_LEEWAY = 100; // in milliseconds. Allow damage to occur just slightly later than "should" be
@@ -27,8 +26,11 @@ export class EventAnalyzer {
   // tracks currently active buffs
   private buffs: IBuffEvent[] = [];
 
-  // combo point levels over the fight (resources table), sorted
-  private comboSeries: [number, number][];
+  // debuffs the player put on enemies (Mind Flay's own debuff says when a flay ended)
+  private debuffData: IDebuffData[];
+
+  // DoT lengths seen in the log, by spell (Improved Shadow Word: Pain makes Pain longer than the game files say)
+  private dotLengths: Map<number, { duration: number; ticks: number }>;
 
   constructor(analysis: PlayerAnalysis) {
     this.analysis = analysis;
@@ -45,7 +47,8 @@ export class EventAnalyzer {
     // Merge buff and cast data into a single array to process
     this.events = this.mergeEvents();
 
-    this.comboSeries = [...(analysis.fightData?.resourceSeries?.comboPoints ?? [])].sort((a, b) => a[0] - b[0]);
+    this.debuffData = [...(analysis.events.debuffs ?? [])].sort((a, b) => a.timestamp - b.timestamp);
+    this.dotLengths = EventAnalyzer.observedDotLengths(this.debuffData);
   }
 
   /**
@@ -108,7 +111,7 @@ export class EventAnalyzer {
         castId,
         spellId: spellData.mainId,
         rank,
-        downranked: rank !== undefined && spellData.maxRank !== undefined && rank < spellData.maxRank,
+        downranked: DOWNRANK_CHECK && rank !== undefined && spellData.maxRank !== undefined && rank < spellData.maxRank,
         ability: currentCast.ability,
         sourceId: currentCast.sourceID,
         targetId: currentCast.targetID,
@@ -116,10 +119,17 @@ export class EventAnalyzer {
         castStart: startingCast?.timestamp || currentCast.timestamp,
         castEnd: currentCast.timestamp,
         buffs: castBuffs.map((b) => b.data),
-        attackPower: currentCast.attackPower ?? 0,
         gcd: spellData.gcd ? GCD_SECONDS : 0
       });
       this.setResources(details, currentCast);
+      const dot = this.dotLengths.get(spellData.mainId);
+      if (dot && spellData.damageType === DamageType.DOT) {
+        details.maxDuration = dot.duration;
+        details.maxInstances = dot.ticks;
+      }
+      if (spellData.damageType === DamageType.CHANNEL) {
+        details.channelEnd = this.channelEnd(details, spellData);
+      }
       casts.push(details);
 
       if (spellData.damageType !== DamageType.NONE) {
@@ -139,26 +149,72 @@ export class EventAnalyzer {
     return casts;
   }
 
-  /**
-   * Energy from the cast event's resource snapshot. Combo points: a finisher's snapshot carries the points
-   * it spent (amount and cost); otherwise the level just before the cast in the resources table.
-   */
+  /** Mana from the cast event's resource snapshot. */
   private setResources(details: CastDetails, cast: ICastData) {
-    const energy = cast.classResources?.find((r) => r.type === ResourceType.ENERGY);
-    if (energy) {
-      details.energy = energy.amount;
-      details.energyCost = energy.cost;
-      details.energyMax = energy.max;
+    const mana = cast.classResources?.find((r) => r.type === ResourceType.MANA);
+    if (mana) {
+      details.mana = mana.amount;
+      details.manaCost = mana.cost;
+      details.manaMax = mana.max;
+    }
+  }
+
+  /**
+   * When a channel ended: the removal of its debuff from the target, to the millisecond (a full Mind Flay ends 3 s
+   * after the cast, ± 15 ms), or the next application of the same channel if that comes first (re-casting over a running
+   * flay). Undefined when the log shows no debuff for this cast (a resisted flay never applies it).
+   */
+  private channelEnd(cast: CastDetails, spellData: ISpellData): number | undefined {
+    const latest = cast.castEnd + spellData.maxDuration * 1000 + 1000;
+    const same = (e: IDebuffData) => Buff.lookup(e.ability.guid)?.mainId === spellData.mainId &&
+      e.targetID === cast.targetId && (e.targetInstance ?? 0) === (cast.targetInstance ?? 0);
+    const applied = (e: IDebuffData) => e.type === 'applydebuff' || e.type === 'refreshdebuff';
+
+    const own = this.debuffData.findIndex((e) => same(e) && applied(e) &&
+      Math.abs(e.timestamp - cast.castEnd) <= EventAnalyzer.EVENT_LEEWAY);
+    if (own < 0) {
+      return undefined;
     }
 
-    const combo = cast.classResources?.find((r) => r.type === ResourceType.COMBO_POINTS);
-    let points: number | undefined;
-    if (combo && details.isFinisher) {
-      points = combo.cost ?? combo.amount;
-    } else if (this.comboSeries.length > 0) {
-      points = levelBefore(this.comboSeries, cast.timestamp) ?? 0;
+    for (let i = own + 1; i < this.debuffData.length && this.debuffData[i].timestamp <= latest; i++) {
+      const e = this.debuffData[i];
+      if (same(e) && (e.type === 'removedebuff' || applied(e))) {
+        return e.timestamp;
+      }
     }
-    details.setComboPoints(points);
+    return undefined;
+  }
+
+  /**
+   * The longest uninterrupted application (apply to remove, no refresh between) of each DoT in the log, rounded to whole
+   * ticks. Talents that lengthen a DoT (Improved Shadow Word: Pain) show up here without reading talents.
+   * Only kept when it's longer than the game-file length.
+   */
+  static observedDotLengths(debuffs: IDebuffData[]): Map<number, { duration: number; ticks: number }> {
+    const lengths = new Map<number, { duration: number; ticks: number }>();
+    const open = new Map<string, number>();
+
+    for (const e of debuffs) {
+      const mainId = Buff.lookup(e.ability.guid)?.mainId;
+      const data = mainId !== undefined ? Spell.get(mainId) : undefined;
+      if (!data || data.damageType !== DamageType.DOT || !data.baseTickTime) {
+        continue;
+      }
+      const key = `${data.mainId}:${e.targetID}:${e.targetInstance ?? 0}`;
+      if (e.type === 'applydebuff') {
+        open.set(key, e.timestamp);
+      } else if (e.type === 'refreshdebuff') {
+        open.delete(key);
+      } else if (e.type === 'removedebuff' && open.has(key)) {
+        const seconds = (e.timestamp - open.get(key)!) / 1000;
+        open.delete(key);
+        const ticks = Math.round(seconds / data.baseTickTime);
+        if (ticks > data.maxTicks && ticks > (lengths.get(data.mainId)?.ticks ?? 0)) {
+          lengths.set(data.mainId, { duration: ticks * data.baseTickTime, ticks });
+        }
+      }
+    }
+    return lengths;
   }
 
   // merge buff events into cast data in order, so we can just loop over the combined set to process
@@ -303,6 +359,11 @@ export class EventAnalyzer {
       cast.castEnd + (cast.maxDuration * 1000) + (cast.maxInstances * EventAnalyzer.EVENT_LEEWAY) :
       this.analysis.encounter.end;
 
+    // a channel's ticks stop when it ends
+    if (cast.channelEnd !== undefined) {
+      maxDamageTimestamp = Math.min(maxDamageTimestamp, cast.channelEnd + EventAnalyzer.EVENT_LEEWAY);
+    }
+
     const damageEvents = this.damageBySpell[cast.spellId] || [];
 
     if (cast.targetId && this.analysis.getActorName(cast.targetId) === undefined) {
@@ -371,12 +432,12 @@ export class EventAnalyzer {
     cast.setInstances(instances);
   }
 
-  // if a DoT didn't get all ticks,
+  // if a channel or DoT didn't get all ticks,
   // check to see if it was truncated by the target's death
   private setTruncationByDeath(cast: CastDetails, spellData: ISpellData) {
     const key = `${cast.targetId}:${cast.targetInstance}`;
     const targetDeathTimestamp = this.deaths[key] || this.analysis.encounter.end;
-    const checkTruncation = spellData.damageType === DamageType.DOT;
+    const checkTruncation = [DamageType.DOT, DamageType.CHANNEL].includes(spellData.damageType);
 
     if (checkTruncation && cast.hits < cast.maxInstances && targetDeathTimestamp) {
       const lastTick = cast.lastDamageTimestamp || cast.castEnd;

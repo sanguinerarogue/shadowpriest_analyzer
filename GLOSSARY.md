@@ -1,16 +1,17 @@
 # Definitions
 
-These describe the cast timeline view, which carried over from the Shadow Priest analyzer. The Rogue
-scorecard (M3) and sim comparison (M5) will add their own definitions here.
+The scorecard's checks and thresholds are in [docs/RULES.md](docs/RULES.md). These describe the terms used in the cast
+list.
 
-### Active DPS
+### Clipped flay
 
-Total Damage / Active Time (see below)
+A Mind Flay that ended before its last tick because the priest started another cast within 0.1 s of its end. The
+lost ticks and how early the flay was cut ("0.35 s before tick 3") are shown on the cast.
 
-### Active Time
+### Delay after a flay
 
-"Active" time is the cumulative time in which tracked casts are doing damage. For DoTs (Rupture, Garrote) it runs from
-the cast to the last damage tick; for everything else it is the 1 second GCD.
+The time from a full Mind Flay's end (its debuff falling off the target) to the start of the next cast on the global
+cooldown. Gaps over 1 s are "idle" and left out of the average.
 
 ### Avg DoT Downtime
 
@@ -26,19 +27,14 @@ represent movement, phase transitions, etc.
 
 ### Avg Off Cooldown
 
-For spells with cooldowns (Shank, Adrenaline Rush, Blade Flurry, ...), the time off cooldown for a cast is the delta
-between the end of the previous cast and the start of the current one, minus the spell's cooldown:
+For spells with cooldowns (Mind Blast, Shadow Word: Death, Devouring Plague, ...), the time off cooldown for a cast is
+the delta between the end of the previous cast and the start of the current one, minus the spell's cooldown:
 
 ```
 cast.timeOffCooldown = current.castStart - previous.castEnd - spell.cooldown
 ```
 
 Gaps over 10s are ignored as outliers. Cooldowns come from the WoWSims Forever spell data.
-
-### Avg Delay
-
-The delay from the end of the 1 second GCD of the current cast to the start of the next cast. Delays over 1s are ignored,
-since they most likely represent movement or pooling. For a Rogue, some delay is expected while waiting for energy.
 
 ### Clipped DoTs
 
@@ -48,17 +44,13 @@ If a DoT is re-cast on the same target before the final tick of the previous one
 current.clippedPreviousCast = current.castStart < previous.expectedLastDamageTimestamp AND previous.ticks < expected
 ```
 
-Rupture is counted at its 5 combo point length until combo points are tracked (M4).
-
-### Damage/GCD
-
-Total damage of the casts divided by the GCDs they used (1 per GCD-bound cast).
+Shadow Word: Pain's length (18 s, or 24 s with Improved Shadow Word: Pain) is read from the log.
 
 ### GCD Usage
 
-GCDs used by casts divided by the fight length in seconds (a Rogue's GCD is a fixed 1 second).
+GCDs used by casts divided by the fight length in GCDs (a Priest's GCD is 1.5 seconds).
 
 ### Truncated
 
-If a DoT is cut off early because the target died, the cast is marked as truncated. DoTs truncated with less than half of
-the expected ticks are flagged.
+If a DoT or channel is cut off early because the target died, the cast is marked as truncated and isn't counted as a
+clip.

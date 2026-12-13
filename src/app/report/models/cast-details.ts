@@ -4,9 +4,8 @@ import { IAbilityData } from 'src/app/logs/interfaces';
 import { SpellId } from 'src/app/logs/models/spell-id.enum';
 import { IBuffDetails } from 'src/app/logs/models/buff-data';
 import { AuraId } from 'src/app/logs/models/aura-id.enum';
-import { ComboPointRole, DamageType, Spell } from 'src/app/logs/models/spell-data';
+import { Spell } from 'src/app/logs/models/spell-data';
 import type { ICastFlag } from 'src/app/report/analysis/cast-flags';
-import type { ISimComparison } from 'src/app/report/sim/sim-compare';
 
 const FAILED_LABELS: {[hitType: number]: string} = {
   [HitType.MISS]: 'Miss',
@@ -40,7 +39,6 @@ export class CastDetails {
   totalResisted = 0;
   hits = 0;
   crits = 0;
-  attackPower = 0;
 
   // for DoTs (spells with multiple damage ticks), did this cast clip a previous cast
   clippedPreviousCast = false;
@@ -60,26 +58,31 @@ export class CastDetails {
 
   gcd = 0;
 
-  // --- Resources (M4) ---
-  /** Energy when pressed, from the cast event (undefined if the log has none). */
-  energy?: number;
-  /** Energy the cast cost, from the cast event. */
-  energyCost?: number;
-  /** Energy cap at the time, from the cast event. */
-  energyMax?: number;
-  /** Combo points just before the cast: the points a finisher spends. */
-  comboPoints?: number;
+  // --- Mana ---
+  /** Mana when cast, from the cast event (undefined if the log has none). */
+  mana?: number;
+  /** Mana the cast cost, from the cast event. */
+  manaCost?: number;
+  /** Maximum mana at the time, from the cast event. */
+  manaMax?: number;
 
-  /** Damage instances this cast should deal (DoTs: ticks, from combo points spent for Rupture). */
+  /** Damage instances this cast should deal (DoTs and channels: ticks; Pain's length is read from the log). */
   maxInstances = 0;
   /** How long this cast's damage can last, in seconds (0 = unbounded). */
   maxDuration = 0;
 
-  /** Things worth a look in the cast list (M4), most severe first. */
-  flags: ICastFlag[] = [];
+  // --- Channels (Mind Flay, Starshards) ---
+  /** When the channel ended: its debuff's removal from the target. Undefined when the log shows none. */
+  channelEnd?: number;
+  /** Channel cut short by another cast (docs/RULES.md, "Mind Flay clipping") */
+  channelClip?: IChannelClip;
+  /** The channel stopped early with no cast right after it (movement, a stun): not counted */
+  channelEndedEarly = false;
+  /** Milliseconds from a full channel's end to the start of the next cast on the GCD */
+  delayAfterChannel?: number;
 
-  /** What the WoWSims Forever rotation would have pressed here (M5). Unset when the fight data is missing. */
-  sim?: ISimComparison;
+  /** Things worth a look in the cast list, most severe first. */
+  flags: ICastFlag[] = [];
 
   private _summaryBuffs!: IBuffDetails[];
   private _detailBuffs!: IBuffDetails[];
@@ -100,7 +103,6 @@ export class CastDetails {
     this.castTimeMs = params.castEnd - params.castStart;
 
     this.buffs = params.buffs;
-    this.attackPower = params.attackPower;
     this.gcd = params.gcd;
 
     const data = Spell.get(params.spellId);
@@ -108,26 +110,13 @@ export class CastDetails {
     this.maxDuration = data?.maxDuration ?? 0;
   }
 
-  /**
-   * Record combo points before the cast. For DoT finishers whose length scales with combo points (Rupture),
-   * this also sets the ticks and duration expected from this cast.
-   */
-  setComboPoints(points: number | undefined) {
-    this.comboPoints = points;
-    const data = Spell.get(this.spellId);
-    if (data?.damageType === DamageType.DOT && data.ticksPerComboPoint) {
-      const ticks = Spell.dotTicks(data, points);
-      this.maxInstances = ticks;
-      this.maxDuration = ticks * data.baseTickTime;
-    }
+  get isChannel() {
+    return Spell.isChannel(this.spellId);
   }
 
-  get isFinisher() {
-    return Spell.get(this.spellId)?.role === ComboPointRole.FINISHER;
-  }
-
-  get isBuilder() {
-    return Spell.get(this.spellId)?.role === ComboPointRole.BUILDER;
+  /** A channel that dealt every tick */
+  get fullChannel() {
+    return this.isChannel && !this.failed && this.maxInstances > 0 && this.instances.length >= this.maxInstances;
   }
 
   setInstances(instances: DamageInstance[]) {
@@ -256,7 +245,19 @@ interface ICastDetailsParams {
   targetInstance: number;
   castStart: number;
   castEnd: number;
-  attackPower: number;
   gcd: number;
   buffs: IBuffDetails[];
+}
+
+/** How a channel was cut short by the priest's next cast */
+export interface IChannelClip {
+  /** The spell whose cast cut the channel */
+  byName: string;
+  bySpellId: number;
+  /** Ticks the channel should have dealt but didn't */
+  ticksLost: number;
+  /** The tick that was cut (1-based) */
+  nextTick: number;
+  /** Milliseconds between the channel's end and when the cut tick would have landed */
+  earlyMs: number;
 }

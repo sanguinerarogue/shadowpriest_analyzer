@@ -1,38 +1,38 @@
-# WoW Forever Rogue Log Analyzer
+# WoW Forever Shadow Priest Analyzer
 
-A Warcraft Logs analyzer for Rogues on WoW Forever. Scope and milestones: [docs/SCOPE.md](docs/SCOPE.md).
-It began as a copy of thewellnamed's Wrath Shadow Priest analyzer; since M2 its spell and buff tables are the Rogue's,
-read from the WoWSims Forever spell data.
+A Warcraft Logs analyzer for Shadow Priests on WoW Forever: Mind Flay clipping, the delay after flays, and DoT uptime
+for one boss fight. Scope and milestones: [docs/SCOPE.md](docs/SCOPE.md); every check and threshold:
+[docs/RULES.md](docs/RULES.md).
 
-To build and run locally, you'll either need [Angular CLI](https://github.com/angular/angular-cli) (built with v14.2.2)
-or [Yarn](https://yarnpkg.com/). If you're familiar with ng-cli commands, you can use those.
+It started as a copy of the Forever Rogue analyzer, which began as thewellnamed's Wrath Shadow Priest analyzer.
 
 ### Yarn Commands
 
 > `yarn install` - download and install node dependencies
-> 
+>
 > `yarn serve`   - run locally at http://localhost:4200
-> 
+>
 > `yarn build`   - build distributable (dist/shadow)
+>
+> `yarn test`    - unit tests
 
 ### Live Site
 
-https://sanguinerarogue.github.io/rogue_analyzer/
+https://sanguinerarogue.github.io/shadowpriest_analyzer/
 
-Each pull request is previewed at `https://sanguinerarogue.github.io/rogue_analyzer/pr-preview/pr-<number>/`.
+Each pull request is previewed at `https://sanguinerarogue.github.io/shadowpriest_analyzer/pr-preview/pr-<number>/`.
 
-### Rogue spell data
+### Priest spell data
 
-`src/app/logs/models/rogue-spell-data.generated.ts` holds every Rogue spell rank (energy, cooldown, GCD, duration, combo
-points) from the WoWSims Forever sim. Regenerate it after a WoWSims update:
+`src/app/logs/models/priest-spell-data.generated.ts` holds every Priest spell rank (mana, cooldown, GCD, duration, tick
+period) from the WoWSims Forever sim. Regenerate it after a WoWSims update:
 
 ```
 git clone --depth 1 --filter=blob:none --sparse https://github.com/wowsims/forever wf
-git -C wf sparse-checkout set sim/rogue sim/core/spelldata
-node tools/gen-rogue-spell-data.mjs wf
+git -C wf sparse-checkout set sim/priest sim/core/spelldata ui/specs/priest
+node tools/gen-priest-spell-data.mjs wf
+cp wf/ui/specs/priest/dps/defaults.siml notes/wowsims/priest-defaults.siml
 ```
-
-The sim's default Rogue rotation is in `notes/wowsims/rogue-default.apl.json` (see `notes/wowsims/README.md`).
 
 ### Glossary
 

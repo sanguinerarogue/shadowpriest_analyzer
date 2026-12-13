@@ -2,7 +2,7 @@ import { GCD_SECONDS } from 'src/app/logs/models/spell-data';
 import { PlayerAnalysis } from 'src/app/report/models/player-analysis';
 
 /**
- * Total GCDs available in the encounter. A Rogue's GCD is a fixed 1 second (no haste shortens it),
+ * Total GCDs available in the encounter. A Priest's GCD is 1.5 seconds (haste doesn't shorten it on Forever),
  * so this is the fight length in GCDs.
  */
 export class GcdAnalyzer {

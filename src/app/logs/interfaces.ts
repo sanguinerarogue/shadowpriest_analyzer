@@ -46,7 +46,7 @@ export interface IResourcesTableResponse {
 export interface IAbilityData {
   name: string;
   guid: number;
-  /** Icon file name, e.g. "ability_rogue_slicedice.jpg" (see abilityIconUrl). */
+  /** Icon file name, e.g. "spell_shadow_siphonmana.jpg" (see abilityIconUrl). */
   abilityIcon?: string;
 }
 

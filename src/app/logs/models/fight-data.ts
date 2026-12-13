@@ -2,7 +2,7 @@ import * as wcl from 'src/app/logs/interfaces';
 import { ResourceType } from 'src/app/logs/interfaces';
 
 /**
- * Everything M1 reads from a Forever log for one Rogue in one fight.
+ * Everything M1 reads from a Forever log for one Priest in one fight.
  * Unlike the cast analysis (LogsService.encounterEvents), nothing here is filtered by a spell table: every cast, aura and
  * resource change of the player is kept, so later milestones can decide what to use.
  */
@@ -13,7 +13,7 @@ export interface IFightData {
   start: number;
   end: number;
   combatant?: wcl.ICombatantData;
-  /** All casts by the player (cast and begincast) */
+  /** All casts by the player (cast and begincast), filtered by source */
   casts: wcl.ICastData[];
   /** All damage done by the player and their pets */
   damage: wcl.IDamageData[];
@@ -21,25 +21,23 @@ export interface IFightData {
   buffs: wcl.IBuffData[];
   /** All debuff events the player put on enemies */
   enemyDebuffs: wcl.IDebuffData[];
-  /** Energy and combo point gains (energize events) */
+  /** Mana changes (resourcechange events) */
   energize: wcl.IEnergizeData[];
   /** Enemy deaths: key `<targetID>:<targetInstance>`, value = timestamp */
   deaths: { [key: string]: number };
   /**
-   * Energy and combo point levels over the fight, from the Warcraft Logs resources table
-   * ([timestamp, amount] pairs). Unlike the cast snapshots, this has the combo point level too.
+   * Mana level over the fight, from the Warcraft Logs resources table ([timestamp, amount] pairs).
    * Missing when the table couldn't be read.
    */
   resourceSeries?: IResourceSeries;
-  /** The player's successful interrupts (Kick). Missing in older callers. */
+  /** The player's successful interrupts (Silence). Missing in older callers. */
   interrupts?: wcl.IInterruptData[];
   /** True if any event list hit the request cap and may be cut short */
   truncated: boolean;
 }
 
 export interface IResourceSeries {
-  energy: [number, number][];
-  comboPoints: [number, number][];
+  mana: [number, number][];
 }
 
 /** Level of a series just before `t` (points within `slackMs` before t are treated as caused by t). */
@@ -59,8 +57,8 @@ export interface IResourcePoint {
 }
 
 /**
- * Energy or combo points over the fight, from the resource snapshots WCL attaches to the player's
- * casts and energize events, in time order.
+ * A resource (mana) over the fight, from the resource snapshots WCL attaches to the player's
+ * casts and resourcechange events, in time order.
  */
 export function resourceTimeline(data: IFightData, type: ResourceType): IResourcePoint[] {
   const events: wcl.IEventData[] = [...data.casts, ...data.energize]
@@ -216,7 +214,7 @@ export function mergedLength(intervals: [number, number][], start: number, end: 
 }
 
 export interface ITalentSummary {
-  /** Points per tree (Assassination / Combat / Subtlety) when the log gives tree totals */
+  /** Points per tree (Discipline / Holy / Shadow) when the log gives tree totals */
   treePoints?: number[];
   /** Individual talents when the log gives them point by point */
   talents?: { id: number; rank: number }[];

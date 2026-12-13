@@ -12,7 +12,7 @@ export class LogSummary {
   anon = false;
   encounters: EncounterSummary[];
   actors: Actor[];
-  rogues: Actor[] = [];
+  priests: Actor[] = [];
   names: {[id: number]: string} = {};
 
   constructor(public id: string, data: IEncountersResponse) {
@@ -45,8 +45,8 @@ export class LogSummary {
         const actor = new Actor(friendlyData, true, this.anon);
         this.names[actor.id] = actor.name;
 
-        if (LogSummary.isRogue(friendlyData) && this.hasEncounters(actor)) {
-          this.rogues.push(actor);
+        if (LogSummary.isPriest(friendlyData) && this.hasEncounters(actor)) {
+          this.priests.push(actor);
         }
         return actor;
       });
@@ -54,9 +54,12 @@ export class LogSummary {
     this.actors = allEnemies.concat(allFriendlies);
   }
 
-  /** WCL icons are "Rogue" or "Rogue-<Spec>" (e.g. "Rogue-Combat") for players. */
-  static isRogue(data: { type: string; icon: string; petOwner?: number }) {
-    return data.petOwner === undefined && (data.type === 'Rogue' || data.icon === 'Rogue' || data.icon?.startsWith('Rogue-'));
+  /**
+   * WCL icons are "Priest" or "Priest-<Spec>" (e.g. "Priest-Shadow") for players. Every Priest is listed; whether one
+   * played Shadow is read from the fight itself (a Mind Flay cast means the talent, see PlayerAnalysis.isShadow).
+   */
+  static isPriest(data: { type: string; icon: string; petOwner?: number }) {
+    return data.petOwner === undefined && (data.type === 'Priest' || data.icon === 'Priest' || data.icon?.startsWith('Priest-'));
   }
 
   getEncounter(id: number) {

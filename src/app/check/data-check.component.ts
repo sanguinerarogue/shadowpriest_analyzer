@@ -16,9 +16,11 @@ import {
   auraUptimes, castCounts, IAuraUptime, ICastCount, IFightData, IResourceGain, IResourcePoint,
   ITalentSummary, resourceGains, resourceTimeline, summarizeTalents
 } from 'src/app/logs/models/fight-data';
+import { Spell } from 'src/app/logs/models/spell-data';
+import { SpellId } from 'src/app/logs/models/spell-id.enum';
 
 /**
- * M1 data check: shows what was read from a Forever log for one Rogue in one fight, so the fetch
+ * M1 data check: shows what was read from a Forever log for one Priest in one fight, so the fetch
  * can be verified in a browser (the cloud build machines can't reach Warcraft Logs).
  * Route: #/check/:logId/:player/:encounterId
  */
@@ -42,10 +44,8 @@ export class DataCheckComponent implements OnInit {
   casts: ICastCount[] = [];
   buffs: IAuraUptime[] = [];
   debuffs: IAuraUptime[] = [];
-  energyGains: IResourceGain[] = [];
-  comboGains: IResourceGain[] = [];
-  energy: IResourcePoint[] = [];
-  combo: IResourcePoint[] = [];
+  manaGains: IResourceGain[] = [];
+  mana: IResourcePoint[] = [];
 
   // The app is zoneless: async results must ask for change detection explicitly.
   constructor(private route: ActivatedRoute,
@@ -54,7 +54,7 @@ export class DataCheckComponent implements OnInit {
               private changeDetectorRef: ChangeDetectorRef) {}
 
   ngOnInit() {
-    this.title.setTitle('Data check - Forever Rogue Analyzer');
+    this.title.setTitle('Data check - Forever Shadow Priest Analyzer');
 
     this.route.paramMap.pipe(
       switchMap((params) => {
@@ -83,10 +83,8 @@ export class DataCheckComponent implements OnInit {
         this.casts = castCounts(data);
         this.buffs = auraUptimes(data.buffs, data.start, data.end);
         this.debuffs = auraUptimes(data.enemyDebuffs, data.start, data.end);
-        this.energyGains = resourceGains(data, ResourceType.ENERGY);
-        this.comboGains = resourceGains(data, ResourceType.COMBO_POINTS);
-        this.energy = resourceTimeline(data, ResourceType.ENERGY);
-        this.combo = resourceTimeline(data, ResourceType.COMBO_POINTS);
+        this.manaGains = resourceGains(data, ResourceType.MANA);
+        this.mana = resourceTimeline(data, ResourceType.MANA);
         this.loading = false;
         this.changeDetectorRef.markForCheck();
       },
@@ -106,17 +104,29 @@ export class DataCheckComponent implements OnInit {
     return this.data?.casts.filter((c) => c.type === 'cast' && c.sourceID === this.data?.playerId).length ?? 0;
   }
 
-  get energyWasted() {
-    return this.energyGains.reduce((sum, g) => sum + g.wasted, 0);
+  get beginCasts() {
+    return this.data?.casts.filter((c) => c.type === 'begincast').length ?? 0;
+  }
+
+  get flayCasts() {
+    return this.data?.casts.filter((c) => c.type === 'cast' && Spell.get(c.ability.guid)?.mainId === SpellId.MIND_FLAY).length ?? 0;
+  }
+
+  get flayEnds() {
+    return this.data?.enemyDebuffs.filter((e) => e.type === 'removedebuff' &&
+      Spell.get(e.ability.guid)?.mainId === SpellId.MIND_FLAY).length ?? 0;
+  }
+
+  get manaWasted() {
+    return this.manaGains.reduce((sum, g) => sum + g.wasted, 0);
   }
 
   get combatantStats() {
     const c = this.data?.combatant;
     if (!c) return [];
     return [
-      ['Agility', c.agility], ['Strength', c.strength], ['Stamina', c.stamina],
-      ['Crit (melee)', c.critMelee], ['Hit (melee)', c.hitMelee], ['Haste (melee)', c.hasteMelee],
-      ['Expertise', c.expertise], ['Attack power', c.attackPower],
+      ['Intellect', c.intellect], ['Spirit', c.spirit], ['Stamina', c.stamina],
+      ['Crit (spell)', c.critSpell], ['Hit (spell)', c.hitSpell], ['Haste (spell)', c.hasteSpell],
     ].filter(([, v]) => v !== undefined) as [string, number][];
   }
 }

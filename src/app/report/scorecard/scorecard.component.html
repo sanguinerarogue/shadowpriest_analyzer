@@ -2,11 +2,8 @@
   <h4>Fight scorecard</h4>
   <p class="text-subdued scope">
     {{ scorecard.durationSeconds }}s{{ targetName ? ', boss numbers on ' + targetName : '' }}.
-    <a href="https://github.com/sanguinerarogue/rogue_analyzer/blob/main/docs/RULES.md" target="_blank">How these are graded</a>
+    <a href="https://github.com/sanguinerarogue/shadowpriest_analyzer/blob/main/docs/RULES.md" target="_blank">How these are graded</a>
   </p>
-  @for (rule of scorecard.rules; track rule) {
-    <p class="text-subdued scope rule">{{ rule }}</p>
-  }
 
   <div class="tiles">
     @for (item of scorecard.items; track item.key) {
@@ -19,16 +16,4 @@
       </div>
     }
   </div>
-
-  @if (scorecard.cooldowns.length) {
-    <h5>Cooldowns used / possible</h5>
-    <div class="cooldowns">
-      @for (cd of scorecard.cooldowns; track cd.key) {
-        <div [class]="'cooldown grade-' + cd.grade">
-          <span class="label">{{ cd.label }}</span>
-          <span class="value">{{ cd.value }}</span>
-        </div>
-      }
-    </div>
-  }
 </section>
