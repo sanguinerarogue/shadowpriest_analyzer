@@ -1,35 +1,36 @@
 # CLAUDE.md
 
-WoW Forever Rogue Log Analyzer: an Angular app that reads a Warcraft Logs report from
-`forever.warcraftlogs.com` and shows a Rogue what to fix in a boss fight. It started as a copy of
-thewellnamed's Wrath Shadow Priest analyzer; since M2 the spell and buff tables are the Rogue's (from the
-WoWSims Forever spell data) and the priest-only code is gone.
+WoW Forever Shadow Priest Log Analyzer: an Angular app that reads a Warcraft Logs report from
+`forever.warcraftlogs.com` and shows a Shadow Priest what to fix in a boss fight, in this order: Mind Flay clipping,
+the delay after flays, and DoT uptime. It started as a copy of the owner's Rogue analyzer (`sanguinerarogue/rogue_analyzer`),
+which itself began as thewellnamed's Wrath Shadow Priest analyzer. The spell and buff tables are the Priest's, generated
+from the WoWSims Forever spell data; the Rogue-only code (sim comparison, rule layers, energy and combo points) is gone.
 
 ## Read first
 
-- [docs/SCOPE.md](docs/SCOPE.md) is the source of truth for what to build: version 1, Later,
-  out of scope, milestones and decisions.
-- If a request isn't covered by `docs/SCOPE.md`, say so and suggest whether it belongs in
-  version 1 or "Later" before building it. Update `docs/SCOPE.md` in the same PR when the owner
-  agrees to a scope change.
-- `docs/RULES.md` (from M3) lists the owner's extra checks that sit on top of the sim rotation.
+- [docs/SCOPE.md](docs/SCOPE.md) is the source of truth for what to build: version 1, Later, out of scope,
+  milestones and open questions. Open questions not yet answered use the recommendation marked "(default in use)".
+- If a request isn't covered by `docs/SCOPE.md`, say so and suggest whether it belongs in version 1 or "Later" before
+  building it. Update `docs/SCOPE.md` in the same PR when the owner agrees to a scope change.
+- [docs/RULES.md](docs/RULES.md) lists every check and threshold; keep it in step with the code.
 
 ## Workflow
 
 - Never commit straight to `main`. Work on a branch and open a pull request.
-- Every PR gets a preview at `https://sanguinerarogue.github.io/rogue_analyzer/pr-preview/pr-<number>/`
+- Every PR gets a preview at `https://sanguinerarogue.github.io/shadowpriest_analyzer/pr-preview/pr-<number>/`
   (`.github/workflows/pr-preview.yml`). Check the preview before asking for a merge.
-- Merging to `main` deploys the live site at `https://sanguinerarogue.github.io/rogue_analyzer/`
-  (`.github/workflows/deploy.yml`, published to the `gh-pages` branch).
+- Merging to `main` deploys the live site at `https://sanguinerarogue.github.io/shadowpriest_analyzer/`
+  (`.github/workflows/deploy.yml`, published to the `gh-pages` branch). GitHub Pages must serve the `gh-pages` branch
+  (repository Settings > Pages).
 - Ask the owner before merging, deleting branches or changing repository settings.
 - `yarn install`, `yarn build` and `yarn test` must pass before a PR is ready.
-- Name the milestone (M0 to M7) a PR belongs to in its title or description.
+- Name the milestone (M0 to M5) a PR belongs to in its title or description.
 
 ## Commands
 
 - `yarn install`: install dependencies (Yarn 1, Node 22)
 - `yarn serve`: run locally at http://localhost:4200
-- `yarn build`: production build to `dist/shadow/browser`. CI adds `--base-href /rogue_analyzer/`.
+- `yarn build`: production build to `dist/shadow/browser`. CI adds `--base-href /shadowpriest_analyzer/`.
 - `yarn test`: unit tests (Vitest)
 
 ## Architecture notes
@@ -38,42 +39,32 @@ WoWSims Forever spell data) and the priest-only code is gone.
   preview subfolders. Keep `<base href="/">` in `src/index.html`; CI sets the real base href.
 - `src/app/logs/logs.service.ts` talks to the Warcraft Logs **v1** API at
   `https://forever.warcraftlogs.com/v1`. There is no proxy server; everything runs in the browser.
-- Judging play: the WoWSims Forever rogue rotation file (`notes/wowsims/rogue-default.apl.json`,
-  from M2) is the source of truth. Replace the file when WoWSims updates it; don't hand-copy its
-  logic. A cast that can't be evaluated is "can't judge", never a mistake.
-
-- Rogue spell data (M2): `src/app/logs/models/rogue-spell-data.generated.ts` is generated from WoWSims Forever by
-  `tools/gen-rogue-spell-data.mjs` (never edit it by hand). `spell-data.ts` (casts) and `buff-data.ts` (auras) build
-  on it and add only what the game files don't say. Unknown auras are dropped from the cast analysis
-  (`LogsService.encounterEvents`); casts of unknown spells are kept as "unresolved" (`Spell.registerUnresolved`:
-  listed, not analysed or judged). `getFightData` keeps everything, including the player's interrupts.
-- Scorecard (M3): `src/app/report/scorecard/scorecard.ts` builds it from the unfiltered fight data
-  (`PlayerAnalysis.scorecard`); thresholds are in `SCORECARD_RULES` and must match `docs/RULES.md`. Energy and combo
-  point **levels** come from the v1 resources table (`report/tables/resources`, abilityid 103 / 104), read by
-  `LogsService.getResourceSeries`; the event views only carry gains. On-use trinket data is generated by
-  `tools/gen-on-use-trinkets.mjs` from the WoWSims Forever item database (never edit it by hand).
-- Cast list (M4): `EventAnalyzer.setResources` puts energy (cast event snapshot) and combo points (finisher snapshot,
-  else the resources table) on each `CastDetails`; `CastDetails.setComboPoints` sets Rupture's ticks and length from
-  the points spent (`Spell.dotTicks`), so use `cast.maxInstances` / `cast.maxDuration`, not the spell's max, for DoTs.
-  Flags come from `src/app/report/analysis/cast-flags.ts` and must match `docs/RULES.md`.
-- Sim comparison (M5): `src/app/report/sim/` evaluates the rotation file at every GCD cast (`compareWithSim`, run from
-  `CastsAnalyzer`, result on `CastDetails.sim`). Three-valued logic: anything the log can't tell is unknown, and an
-  unknown row ahead of the answer gives "can't judge". Only the rotation values the Rogue file uses are supported; a new
-  value type in a WoWSims update shows up as "can't judge", so add it to `apl-evaluator.ts`. Talent ids in Forever logs
-  are Warcraft Logs talent entries, mapped to talent spell ids in `src/app/logs/models/talent-ids.ts`. Rules in
-  `docs/RULES.md` ("Sim comparison").
-- Rule layers: every special case on top of the rotation file and the scorecard defaults (held cooldowns, utility casts,
-  Expose Armor duty, Slice and Dice grading, Subtlety, later boss rules) is a data layer in
-  `src/app/report/rules/fight-rules.ts`, applied per fight (`PlayerAnalysis.rules`) and passed to `compareWithSim` and
-  `buildScorecard`. Add a layer rather than an `if` in the sim or scorecard code; list it in `docs/RULES.md`.
-- `LogsService.getFightData` (M1) reads everything for one Rogue in one fight, by player id and
-  unfiltered by spell tables (`src/app/logs/models/fight-data.ts` has the helpers). The data check
-  page at `#/check/<report>/<player>/<fight>` shows what was read; use it to verify fetch changes.
+- `LogsService.getFightData` reads everything for one Priest in one fight, by player id, unfiltered by spell tables
+  (`src/app/logs/models/fight-data.ts` has the helpers). Casts are filtered by source: the casts view also returns
+  other players' casts on the priest. The data check page at `#/check/<report>/<player>/<fight>` shows what was read
+  (begincasts, Mind Flay debuff removals, mana); use it to verify fetch changes.
+- Priest spell data: `src/app/logs/models/priest-spell-data.generated.ts` is generated from WoWSims Forever by
+  `tools/gen-priest-spell-data.mjs` (never edit it by hand). `spell-data.ts` (casts) and `buff-data.ts` (auras) build
+  on it and add only what the game files don't say (how the damage arrives: `DamageType.CHANNEL` for Mind Flay and
+  Starshards). Unknown auras are dropped from the cast analysis (`LogsService.encounterEvents`); casts of unknown
+  spells are kept as "unresolved" (`Spell.registerUnresolved`: listed, not analysed or judged).
+- Channels: `EventAnalyzer` sets `CastDetails.channelEnd` from the channel's own debuff (removal, or the next
+  application of the same channel), and limits the ticks to it. `analyzeChannels`
+  (`src/app/report/analysis/channel-analysis.ts`) then sets the clip, "ended early", "cut by the kill" and the delay
+  after a full channel. Never guess haste: tick spacing comes from the ticks that landed.
+- DoT lengths longer than the game files (Improved Shadow Word: Pain) are read from the log
+  (`EventAnalyzer.observedDotLengths`); use `cast.maxInstances` / `cast.maxDuration`, not the spell's max.
+- Scorecard: `src/app/report/scorecard/scorecard.ts` builds it from the fight data and the analyzed casts
+  (`PlayerAnalysis.scorecard`); thresholds are in `SCORECARD_RULES` and must match `docs/RULES.md`. Cast list flags
+  come from `src/app/report/analysis/cast-flags.ts` and must match `docs/RULES.md` too.
+- Shadow detection: a Mind Flay cast in the fight (`PlayerAnalysis.isShadow`). Priest talent entries aren't mapped yet.
+- The WoWSims Forever priest rotation is kept for reference in `notes/wowsims/priest-defaults.siml` (SIML; a sim
+  comparison is in "Later").
 
 ## Privacy and keys
 
-- Use only the owner's own Warcraft Logs v1 key (client `rogue_analyzer`), never the original
-  author's. A v1 key is always visible in the built site's code; that is accepted. Don't use it for
+- Use only the owner's own Warcraft Logs v1 key (currently the `rogue_analyzer` client, open question 1 in the scope),
+  never the original author's. A v1 key is always visible in the built site's code; that is accepted. Don't use it for
   anything outside this app, and don't add any other secrets to the repository.
 - No accounts, no stored user data, no analytics. Everything runs in the user's browser.
 - Don't commit players' names or report data beyond the test logs listed in `docs/SCOPE.md`.
@@ -83,6 +74,7 @@ WoWSims Forever spell data) and the priest-only code is gone.
 
 ## Testing against real logs
 
-- Test report: `bK27aDF8g3dm1M6z`, Elder Tangleclaw (fight 14), Combat Rogue (source 13).
+- Test report: `WvKyMwDjHPNLngm8`, Elder Tangleclaw (fight 53), Shadow Priest (source 2). Expect 39 flays: 2 clipped
+  (Shadow Word: Pain and Mind Blast), 2 resisted, 1 cut by the kill; median gap after a full flay about 190 ms.
 - Warcraft Logs hosts may be blocked from cloud containers. Test with a browser against the PR
   preview or a local `yarn serve` instead.

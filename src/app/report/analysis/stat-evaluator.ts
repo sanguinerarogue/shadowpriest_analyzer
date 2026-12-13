@@ -57,8 +57,7 @@ export class StatEvaluator {
    * @return {string} CSS style
    */
   overall(cast: CastDetails): Status {
-    // M4: the cast list flags decide the colour (see cast-flags.ts). The priest analyzer's latency thresholds no
-    // longer colour casts: a Rogue waits on energy between GCDs, so a delay alone isn't a mistake.
+    // The cast list flags decide the colour (see cast-flags.ts), so the delay after a flay is graded in one place.
     const worst = cast.flags.reduce((max, f) => Math.max(max, f.severity), FlagSeverity.INFO);
     switch (worst) {
       case FlagSeverity.WARNING: return Status.WARNING;

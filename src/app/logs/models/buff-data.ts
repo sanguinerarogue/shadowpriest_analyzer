@@ -1,6 +1,6 @@
 import { AuraId } from 'src/app/logs/models/aura-id.enum';
 import { IBuffData, IEventData } from 'src/app/logs/interfaces';
-import { RogueLadderKey, RogueSpellData } from 'src/app/logs/models/rogue-spell-data.generated';
+import { PriestLadderKey, PriestSpellData } from 'src/app/logs/models/priest-spell-data.generated';
 
 export enum BuffTrigger {
   CAST_END,
@@ -27,8 +27,8 @@ function buff(params: Partial<IBuffDetails> = {}) {
  * Aura data from a WoWSims Forever ladder: the lower ranks' ids, duration and max stacks of the
  * highest rank. The highest rank must be the AuraId key.
  */
-function fromSim(key: RogueLadderKey, params: Partial<IBuffDetails> = {}) {
-  const ranks = RogueSpellData[key].ranks;
+function fromSim(key: PriestLadderKey, params: Partial<IBuffDetails> = {}) {
+  const ranks = PriestSpellData[key].ranks;
   const max = ranks[ranks.length - 1];
 
   return buff(Object.assign({
@@ -64,44 +64,25 @@ export class Buff {
   }
 
   public static data: IBuffLookup = {
-    // --- Buffs on the Rogue ---
-    [AuraId.ADRENALINE_RUSH]: fromSim('AdrenalineRush', { trigger: BuffTrigger.ON_USE, summaryIcon: true }),
-    [AuraId.BLADE_FLURRY]: fromSim('BladeFlurry', { trigger: BuffTrigger.ON_USE, summaryIcon: true }),
-    [AuraId.BOOT_KNIFE]: buff({ duration: 10, trigger: BuffTrigger.CAST_END }),
-    [AuraId.COLD_BLOOD]: fromSim('ColdBlood', { trigger: BuffTrigger.ON_USE, summaryIcon: true, duration: 0 }),
-    [AuraId.EVASION]: fromSim('Evasion', { trigger: BuffTrigger.ON_USE }),
-    [AuraId.GHOSTLY_STRIKE]: fromSim('GhostlyStrikeTriggered', { trigger: BuffTrigger.CAST_END }),
-    [AuraId.POISED]: buff({ trigger: BuffTrigger.CAST_END }),
-    [AuraId.REMORSELESS_ATTACKS]: fromSim('RemorselessAttacksTriggered', { trigger: BuffTrigger.CAST_END }),
-    [AuraId.SLICE_AND_DICE]: fromSim('SliceAndDice', {
-      trigger: BuffTrigger.CAST_END,
-      summaryIcon: true,
-      duration: 0 // depends on combo points spent
-    }),
-    [AuraId.SPRINT]: fromSim('Sprint', { trigger: BuffTrigger.ON_USE }),
-    [AuraId.STEALTH]: fromSim('Stealth', { trigger: BuffTrigger.ON_USE }),
-    [AuraId.VANISH]: buff({ rankIds: [11327], duration: 10, trigger: BuffTrigger.ON_USE }),
-    [AuraId.VENOM]: fromSim('VenomTriggered', { trigger: BuffTrigger.CAST_END, summaryIcon: true }),
+    // --- Buffs on the Priest ---
+    [AuraId.SHADOWFORM]: fromSim('Shadowform', { trigger: BuffTrigger.ON_USE, duration: 0 }),
+    [AuraId.INNER_FOCUS]: fromSim('InnerFocus', { trigger: BuffTrigger.ON_USE, summaryIcon: true, duration: 0 }),
+    [AuraId.POWER_INFUSION]: fromSim('PowerInfusion', { summaryIcon: true }),
+    [AuraId.DARK_INSPIRATION]: fromSim('DarkInspirationTriggered', { trigger: BuffTrigger.CAST_END }),
+    [AuraId.SPIRIT_TAP]: fromSim('SpiritTapTriggered'),
+    [AuraId.INNER_FIRE]: fromSim('InnerFire', { trigger: BuffTrigger.ON_USE, detailsIcon: false }),
+    [AuraId.ELUNES_GRACE]: fromSim('ElunesGrace', { trigger: BuffTrigger.ON_USE }),
 
-    // Racials and consumables
+    // Racials
     [AuraId.BERSERKING]: buff({ rankIds: [20554, 26296], duration: 10, trigger: BuffTrigger.ON_USE, summaryIcon: true }),
-    [AuraId.BLOOD_FURY]: buff({ duration: 15, trigger: BuffTrigger.ON_USE, summaryIcon: true }),
-    [AuraId.EUREKA]: buff({ duration: 8, trigger: BuffTrigger.ON_USE, summaryIcon: true }),
-    [AuraId.HOLY_STRENGTH]: buff({ duration: 15, summaryIcon: true }),
 
-    // --- Debuffs the Rogue puts on enemies ---
-    [AuraId.DEADLY_POISON]: fromSim('DeadlyPoison', { debuff: true }),
-    [AuraId.DEATH_MARK]: fromSim('DeathMark', { debuff: true }),
-    [AuraId.EXPOSE_ARMOR]: fromSim('ExposeArmor', { debuff: true }),
-    [AuraId.GARROTE]: fromSim('Garrote', { debuff: true }),
-    [AuraId.HEMORRHAGE]: fromSim('Hemorrhage', { debuff: true, maxStack: 0 }),
-    [AuraId.OCCULT_POISON]: fromSim('OccultPoison', { debuff: true }),
-    [AuraId.RUPTURE]: fromSim('Rupture', { debuff: true, duration: 0 }),
-    [AuraId.WOUND_POISON]: fromSim('WoundPoison', { debuff: true }),
-
-    // Other armor debuffs
-    [AuraId.SUNDER_ARMOR]: buff({ rankIds: [7386, 7405, 8380, 11596], debuff: true, maxStack: 5, duration: 30 }),
-    [AuraId.FAERIE_FIRE]: buff({ rankIds: [770, 778, 9749], debuff: true, duration: 40 }),
+    // --- Debuffs the Priest puts on enemies ---
+    [AuraId.MIND_FLAY]: fromSim('MindFlay', { debuff: true }),
+    [AuraId.STARSHARDS]: fromSim('Starshards', { debuff: true }),
+    [AuraId.SHADOW_WORD_PAIN]: fromSim('ShadowWordPain', { debuff: true, duration: 0 }), // 18 s, or 24 s talented
+    [AuraId.DEVOURING_PLAGUE]: fromSim('DevouringPlague', { debuff: true }),
+    [AuraId.SHADOW_WEAVING]: fromSim('ShadowWeavingTriggered', { debuff: true }),
+    [AuraId.VAMPIRIC_EMBRACE]: fromSim('VampiricEmbrace', { debuff: true }),
   }
 
   public static dataByAuraId: IBuffLookup =

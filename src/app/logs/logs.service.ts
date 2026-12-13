@@ -53,7 +53,7 @@ export class LogsService {
 
   /**
    * Narrow the fight data down to what the analysis tracks: the player's casts, and auras in the buff table (buffs on
-   * the player, debuffs the player put on enemies). Casts of spells the Rogue table doesn't know are kept as
+   * the player, debuffs the player put on enemies). Casts of spells the Priest table doesn't know are kept as
    * "unresolved" (listed, never judged).
    */
   static encounterEvents(data: IFightData): IEncounterEvents {
@@ -151,10 +151,10 @@ export class LogsService {
   }
 
   /**
-   * M1: fetch everything the Rogue analysis needs for one player in one fight, unfiltered by any
-   * spell table: casts, damage, buffs on the player, debuffs the player put on enemies, energy and
-   * combo point gains, enemy deaths, and the combatantinfo event (talents, gear, stats).
-   * Players are matched by id, so anonymous reports work too.
+   * M1: fetch everything the Priest analysis needs for one player in one fight, unfiltered by any
+   * spell table: casts and begincasts, damage, buffs on the player, debuffs the player put on enemies (Mind Flay's
+   * own debuff says when a flay ended), mana changes and levels, enemy deaths, and the combatantinfo event
+   * (talents, gear, stats). Players are matched by id, so anonymous reports work too.
    */
   getFightData(log: LogSummary, actor: Actor, encounterId: number): Observable<IFightData> {
     const encounter = log.getEncounter(encounterId);
@@ -177,7 +177,9 @@ export class LogsService {
       fetch<wcl.IDamageData>('damage-done', { sourceid: id }),
       // Forever's v1 API ignores source.id / target.id filters (checked on the test log), so:
       // buffs view + sourceid = auras ON the player; enemy debuffs are filtered by source here;
-      // energy and combo point gains are "resourcechange" events in the summary view.
+      // mana changes are "resourcechange" events in the summary view.
+      // The casts view with sourceid also returns other players' casts on the priest (Rejuvenation, Swiftmend), so
+      // casts are filtered by source too.
       fetch<wcl.IBuffData>('buffs', { sourceid: id }),
       fetch<wcl.IDebuffData>('debuffs', { hostility: 1 }),
       fetch<wcl.IEnergizeData>('summary', { sourceid: id, filter: 'type = "resourcechange"' }),
@@ -194,7 +196,7 @@ export class LogsService {
           start: encounter.start,
           end: encounter.end,
           combatant,
-          casts: casts.events,
+          casts: casts.events.filter((e) => e.sourceID === undefined || e.sourceID === id),
           damage: damage.events,
           buffs: buffs.events.filter((e) => e.targetID === id),
           enemyDebuffs: enemyDebuffs.events.filter((e) => e.sourceID === id),
@@ -219,9 +221,8 @@ export class LogsService {
   }
 
   /**
-   * Energy and combo point levels over the fight from the resources table. The event views only
-   * carry combo point gains; this table has the level itself. A failure here doesn't fail the fight:
-   * the scorecard shows "can't judge" for what needs it.
+   * Mana level over the fight from the resources table. A failure here doesn't fail the fight: whatever needs it
+   * shows "can't judge".
    */
   getResourceSeries(logId: string, encounter: EncounterSummary, playerId: number): Observable<IResourceSeries | undefined> {
     const url = this.apiUrl(`report/tables/resources/${logId}`);
@@ -231,11 +232,8 @@ export class LogsService {
       );
 
     // abilityid = 100 + WCL resource type
-    return combineLatest([
-      series(100 + wcl.ResourceType.ENERGY),
-      series(100 + wcl.ResourceType.COMBO_POINTS),
-    ]).pipe(
-      map(([energy, comboPoints]) => (energy.length || comboPoints.length) ? { energy, comboPoints } : undefined),
+    return series(100 + wcl.ResourceType.MANA).pipe(
+      map((mana) => mana.length ? { mana } : undefined),
       catchError(() => of(undefined))
     );
   }

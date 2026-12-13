@@ -51,7 +51,7 @@ export class HomeComponent implements OnInit {
   }
 
   ngOnInit() {
-    this.title.setTitle('Forever Rogue Analyzer');
+    this.title.setTitle('Forever Shadow Priest Analyzer');
     this.player.valueChanges.subscribe(() => {
       this.filterEncounters();
     })
@@ -96,8 +96,8 @@ export class HomeComponent implements OnInit {
         this.encounter.enable();
         this.player.enable();
 
-        if (summary.rogues.length === 1) {
-          this.player.setValue(summary.rogues[0].id);
+        if (summary.priests.length === 1) {
+          this.player.setValue(summary.priests[0].id);
           this.encounterSelect.focus();
         } else {
           this.playerSelect.focus();
@@ -127,7 +127,7 @@ export class HomeComponent implements OnInit {
     this.router.navigateByUrl(`report/${this.logId}/${player?.routeId}/${this.encounter?.value}`);
   }
 
-  /** M1: open the data check page for the chosen Rogue and fight */
+  /** M1: open the data check page for the chosen Priest and fight */
   checkData(event: Event) {
     event.preventDefault();
     const player = this.summary?.getActor(this.player?.value);

@@ -12,7 +12,6 @@ import { CombatantInfo } from 'src/app/logs/models/combatant-info';
 import { EventPreprocessor } from 'src/app/report/analysis/event-preprocessor';
 import { IFightData } from 'src/app/logs/models/fight-data';
 import { buildScorecard, IScorecard } from 'src/app/report/scorecard/scorecard';
-import { defaultRules, fightFacts, fightRules, IFightRules } from 'src/app/report/rules/fight-rules';
 
 export class PlayerAnalysis {
   public log: LogSummary;
@@ -27,7 +26,6 @@ export class PlayerAnalysis {
   public fightData?: IFightData;
 
   private _scorecard?: IScorecard;
-  private _rules?: IFightRules;
 
   private _rawEvents: IEncounterEvents;
 
@@ -57,20 +55,20 @@ export class PlayerAnalysis {
     return `${this.actor.name} - ${this.encounter.description}`
   }
 
-  /** M3 fight scorecard, built on first use from the unfiltered fight data */
+  /** Fight scorecard, built on first use from the fight data and the analyzed cast list */
   get scorecard(): IScorecard | undefined {
     if (!this._scorecard && this.fightData) {
-      const held = (this.report?.casts ?? []).flatMap((c) =>
-        (c.sim?.heldCooldowns ?? []).map((name) => ({ name, timestamp: c.castStart })));
-      this._scorecard = buildScorecard(this.fightData, this.bossIds, held, this.rules);
+      this._scorecard = buildScorecard(this.fightData, this.bossIds, this.report?.casts ?? []);
     }
     return this._scorecard;
   }
 
-  /** Rule layers that apply to this player in this fight (src/app/report/rules/fight-rules.ts) */
-  get rules(): IFightRules {
-    this._rules ??= this.fightData ? fightRules(fightFacts(this.fightData, this.encounter?.boss)) : defaultRules();
-    return this._rules;
+  /**
+   * Shadow is read from the fight: Mind Flay is a Shadow talent, so casting it means the priest has it
+   * (docs/SCOPE.md, "Inputs"). Talent entries in Forever logs aren't mapped for priests yet.
+   */
+  get isShadow(): boolean {
+    return (this.report?.casts ?? []).some((c) => c.spellId === SpellId.MIND_FLAY);
   }
 
   /** Boss actors in this fight */

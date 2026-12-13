@@ -1,7 +1,7 @@
 name: PR preview
 
 # Publishes each pull request to
-# https://sanguinerarogue.github.io/rogue_analyzer/pr-preview/pr-<number>/
+# https://sanguinerarogue.github.io/shadowpriest_analyzer/pr-preview/pr-<number>/
 # and removes it when the PR is closed. Only works for branches in this repository.
 on:
   pull_request:
@@ -33,7 +33,7 @@ jobs:
       - run: yarn test --watch=false
         if: github.event.action != 'closed'
 
-      - run: yarn build --base-href /rogue_analyzer/pr-preview/pr-${{ github.event.number }}/
+      - run: yarn build --base-href /shadowpriest_analyzer/pr-preview/pr-${{ github.event.number }}/
         if: github.event.action != 'closed'
 
       - name: Publish or remove the preview

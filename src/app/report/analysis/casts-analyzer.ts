@@ -4,8 +4,7 @@ import { DamageType, ISpellData, Spell } from 'src/app/logs/models/spell-data';
 import { HitType, isFailedHit } from 'src/app/logs/models/hit-type.enum';
 import { PlayerAnalysis } from 'src/app/report/models/player-analysis';
 import { flagCasts } from 'src/app/report/analysis/cast-flags';
-import { SpellId } from 'src/app/logs/models/spell-id.enum';
-import { compareWithSim } from 'src/app/report/sim/sim-compare';
+import { analyzeChannels } from 'src/app/report/analysis/channel-analysis';
 
 export class CastsAnalyzer {
   private static MAX_LATENCY = 1000; // ignore latency for gaps large enough to represent intentional movement
@@ -60,33 +59,14 @@ export class CastsAnalyzer {
       }
     }
 
-    // The sim comparison goes first: the low combo point finisher flag only shows when the sim disagrees.
-    this.compareWithSim();
-    this.flag();
-    return new Report(this.analysis, this.casts);
-  }
-
-  /** Cast list flags (M4) */
-  private flag() {
-    const playerId = this.analysis.actor?.id;
-    const melee = (this.analysis.fightData?.damage ?? [])
-      .filter((d) => d.ability.guid === SpellId.MELEE && d.sourceID === playerId)
-      .sort((a, b) => a.timestamp - b.timestamp);
-    flagCasts(this.casts, {
-      swings: melee.map((d) => d.timestamp),
-      parries: melee.filter((d) => d.hitType === HitType.PARRY).map((d) => d.timestamp),
-      interrupts: this.analysis.fightData?.interrupts,
+    // Mind Flay clipping and the delay after flays, then the cast list flags
+    analyzeChannels(this.casts, {
+      events: this.analysis.events.casts,
+      deaths: this.analysis.events.deaths,
       end: this.analysis.encounter.end,
     });
-  }
-
-  /** Sim comparison (M5) */
-  private compareWithSim() {
-    const data = this.analysis.fightData;
-    if (!data) {
-      return;
-    }
-    compareWithSim(this.casts, data, this.analysis.bossIds, this.analysis.rules);
+    flagCasts(this.casts, { interrupts: this.analysis.fightData?.interrupts });
+    return new Report(this.analysis, this.casts);
   }
 
   private setCastLatency(current: CastDetails, spellData: ISpellData, index: number) {
@@ -115,7 +95,7 @@ export class CastsAnalyzer {
       current.dotDowntime = Math.max((current.castEnd - prev.lastDamageTimestamp) / 1000, 0);
     }
 
-    // the previous cast's own length and ticks (Rupture's depend on the combo points it spent)
+    // the previous cast's own length and ticks (Shadow Word: Pain's are read from the log)
     const expectedEnd = prev.castEnd + (prev.maxDuration * 1000) + CastsAnalyzer.CLIP_LEEWAY;
     if (prev.instances.length < prev.maxInstances && current.castEnd <= expectedEnd) {
       current.clippedPreviousCast = true;

@@ -1,7 +1,7 @@
 <div class="data-check">
   <p><a routerLink="/">&larr; Back</a></p>
   <h1>Data check</h1>
-  <p class="text-subdued">What the analyzer read from Warcraft Logs for this Rogue and fight (milestone M1).</p>
+  <p class="text-subdued">What the analyzer read from Warcraft Logs for this Priest and fight (milestone M1).</p>
 
   @if (loading) {
     <mat-spinner diameter="32"></mat-spinner>
@@ -21,12 +21,14 @@
         }
         <table class="counts">
           <tr><th>Casts (completed)</th><td>{{ completedCasts }}</td></tr>
+          <tr><th>Cast starts (begincast: Mind Blast and other cast-time spells)</th><td>{{ beginCasts }}</td></tr>
+          <tr><th>Mind Flay casts / debuff removals (when each flay ended)</th><td>{{ flayCasts }} / {{ flayEnds }}</td></tr>
           <tr><th>Damage events</th><td>{{ data.damage.length }}</td></tr>
           <tr><th>Buff events on player</th><td>{{ data.buffs.length }}</td></tr>
           <tr><th>Debuff events on enemies</th><td>{{ data.enemyDebuffs.length }}</td></tr>
-          <tr><th>Energize events</th><td>{{ data.energize.length }}</td></tr>
-          <tr><th>Energy snapshots</th><td>{{ energy.length }}</td></tr>
-          <tr><th>Combo point snapshots</th><td>{{ combo.length || 'none (Forever logs only record combo point gains; spends are worked out from finishers later)' }}</td></tr>
+          <tr><th>Mana change events</th><td>{{ data.energize.length }}</td></tr>
+          <tr><th>Mana snapshots (cast events)</th><td>{{ mana.length }}</td></tr>
+          <tr><th>Mana levels (resources table)</th><td>{{ data.resourceSeries?.mana?.length ?? 'missing' }}</td></tr>
           <tr><th>Combatant info</th><td>{{ data.combatant ? 'yes' : 'missing' }}</td></tr>
         </table>
       </mat-card-content>
@@ -75,31 +77,18 @@
 
     <mat-card>
       <mat-card-content>
-        <h2>Energy gains</h2>
-        <p>Wasted at the cap: {{ energyWasted }}</p>
+        <h2>Mana gains</h2>
+        <p>Wasted at full mana: {{ manaWasted }}</p>
         <table>
           <tr><th>Source</th><th>Count</th><th>Gained</th><th>Wasted</th></tr>
-          @for (g of energyGains; track g.abilityId) {
+          @for (g of manaGains; track g.abilityId) {
             <tr><td>{{ g.name }}</td><td class="num">{{ g.count }}</td><td class="num">{{ g.gained }}</td><td class="num">{{ g.wasted }}</td></tr>
           }
         </table>
-        <h2>Combo point gains</h2>
-        <table>
-          <tr><th>Source</th><th>Count</th><th>Gained</th><th>Wasted</th></tr>
-          @for (g of comboGains; track g.abilityId) {
-            <tr><td>{{ g.name }}</td><td class="num">{{ g.count }}</td><td class="num">{{ g.gained }}</td><td class="num">{{ g.wasted }}</td></tr>
-          }
-        </table>
-        <details><summary>First 20 energy / combo point snapshots</summary>
+        <details><summary>First 20 mana snapshots</summary>
           <table>
-            <tr><th>Time (s)</th><th>Energy</th></tr>
-            @for (p of energy.slice(0, 20); track $index) {
-              <tr><td class="num">{{ seconds(p.timestamp) | number:'1.1-1' }}</td><td class="num">{{ p.amount }}/{{ p.max }}</td></tr>
-            }
-          </table>
-          <table>
-            <tr><th>Time (s)</th><th>Combo points</th></tr>
-            @for (p of combo.slice(0, 20); track $index) {
+            <tr><th>Time (s)</th><th>Mana</th></tr>
+            @for (p of mana.slice(0, 20); track $index) {
               <tr><td class="num">{{ seconds(p.timestamp) | number:'1.1-1' }}</td><td class="num">{{ p.amount }}/{{ p.max }}</td></tr>
             }
           </table>

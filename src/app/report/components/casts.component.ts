@@ -22,7 +22,6 @@ import * as StatUtils from 'src/app/report/models/stat-utils';
 import { IBuffDetails } from 'src/app/logs/models/buff-data';
 import { abilityIconUrl } from 'src/app/logs/models/icons';
 import { FlagSeverity, ICastFlag } from 'src/app/report/analysis/cast-flags';
-import { ISimComparison, SimVerdict } from 'src/app/report/sim/sim-compare';
 
 @Component({
   selector: 'casts',
@@ -51,9 +50,6 @@ export class CastsComponent implements OnInit, OnChanges {
   spellFilter = new UntypedFormControl();
   flaggedOnly = new UntypedFormControl(false);
   flaggedCount = 0;
-  differOnly = new UntypedFormControl(false);
-  /** Sim comparison totals for the casts in view (M5) */
-  simCounts = { match: 0, differ: 0, cantJudge: 0, judged: 0 };
   spells: { id: string; name: string }[] = [];
   spellNames!: { [id: string]: string };
 
@@ -130,7 +126,7 @@ export class CastsComponent implements OnInit, OnChanges {
   }
 
   expectHits(cast: CastDetails) {
-    return ([DamageType.DOT, DamageType.AOE].includes(Spell.baseData(cast.spellId).damageType));
+    return ([DamageType.DOT, DamageType.CHANNEL, DamageType.AOE].includes(Spell.baseData(cast.spellId).damageType));
   }
 
   maxRank(cast: CastDetails) {
@@ -139,7 +135,7 @@ export class CastsComponent implements OnInit, OnChanges {
 
   maxHits(cast: CastDetails) {
     const spell = Spell.baseData(cast.spellId);
-    return spell.damageType === DamageType.DOT && spell.maxDamageInstances > 0;
+    return [DamageType.DOT, DamageType.CHANNEL].includes(spell.damageType) && spell.maxDamageInstances > 0;
   }
 
   hits(cast: CastDetails) {
@@ -152,19 +148,25 @@ export class CastsComponent implements OnInit, OnChanges {
     return hits;
   }
 
-  energyTooltip(cast: CastDetails) {
-    if (cast.energy === undefined) {
+  manaTooltip(cast: CastDetails) {
+    if (cast.mana === undefined) {
       return 'not in the log';
     }
-    const cost = cast.energyCost ? `, cost ${cast.energyCost}` : '';
-    return `${cast.energy}${cast.energyMax ? '/' + cast.energyMax : ''} when pressed${cost}`;
+    const cost = cast.manaCost ? `, cost ${cast.manaCost}` : '';
+    return `${cast.mana}${cast.manaMax ? '/' + cast.manaMax : ''} when cast${cost}`;
   }
 
-  comboTooltip(cast: CastDetails) {
-    if (cast.comboPoints === undefined) {
-      return 'not in the log';
+  /** Mana as a share of the maximum, for the list */
+  manaShort(cast: CastDetails) {
+    if (cast.mana === undefined) {
+      return '?';
     }
-    return cast.isFinisher ? `${cast.comboPoints} spent` : `${cast.comboPoints} before the cast`;
+    return cast.manaMax ? `${Math.round(100 * cast.mana / cast.manaMax)}%` : `${cast.mana}`;
+  }
+
+  /** When the channel ended, relative to its start */
+  channelLength(cast: CastDetails) {
+    return cast.channelEnd === undefined ? 'not in the log' : `${((cast.channelEnd - cast.castEnd) / 1000).toFixed(2)} s`;
   }
 
   flagClass(flag: ICastFlag) {
@@ -173,25 +175,6 @@ export class CastsComponent implements OnInit, OnChanges {
       case FlagSeverity.NOTICE: return 'flag-notice';
       default: return 'flag-info';
     }
-  }
-
-  /** Short label for the sim chip */
-  simLabel(sim: ISimComparison) {
-    const held = sim.heldCooldowns ? `, ${sim.heldCooldowns.join(' + ')} held` : '';
-    switch (sim.verdict) {
-      case SimVerdict.MATCH: return `Sim ✓${held}`;
-      case SimVerdict.DIFFER: return `Sim: ${sim.wantedName}${held}`;
-      case SimVerdict.CANT_JUDGE: return `Sim ?${held}`;
-      default: return '';
-    }
-  }
-
-  simClass(sim: ISimComparison) {
-    return `sim-${sim.verdict}`;
-  }
-
-  get hasSim() {
-    return this.casts?.some((c) => c.sim);
   }
 
   buffIcon(buff: IBuffDetails) {
@@ -215,9 +198,6 @@ export class CastsComponent implements OnInit, OnChanges {
       this.filterCasts();
     });
 
-    this.differOnly.valueChanges.subscribe(() => {
-      this.filterCasts();
-    });
   }
 
   private filterCasts() {
@@ -235,14 +215,6 @@ export class CastsComponent implements OnInit, OnChanges {
       casts = casts.filter(flagged);
     }
 
-    const verdict = (v: SimVerdict) => casts.filter((c) => c.sim?.verdict === v).length;
-    this.simCounts = {
-      match: verdict(SimVerdict.MATCH), differ: verdict(SimVerdict.DIFFER), cantJudge: verdict(SimVerdict.CANT_JUDGE), judged: 0,
-    };
-    this.simCounts.judged = this.simCounts.match + this.simCounts.differ;
-    if (this.differOnly.value) {
-      casts = casts.filter((c) => c.sim?.verdict === SimVerdict.DIFFER);
-    }
     this.visibleCasts = casts;
 
     this.changeDetectorRef.detectChanges();

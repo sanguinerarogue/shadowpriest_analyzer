@@ -120,7 +120,7 @@
     width: 20px;
   }
 
-  // M4: energy, combo points and flags
+  // Mana and flags
   .resources {
     white-space: nowrap;
     min-width: 80px;
@@ -148,25 +148,6 @@
     &.flag-warning { border-color: var(--app-warning); color: var(--app-warning); }
     &.flag-notice { border-color: var(--app-okay); color: var(--app-okay); }
     &.flag-info { border-color: var(--app-muted); color: var(--app-muted); }
-
-    // M5 sim comparison
-    &.sim-match { border-color: var(--app-good); color: var(--app-good); }
-    &.sim-differ { border-color: var(--app-poor); color: var(--app-poor); }
-    &.sim-cant-judge { border-color: var(--app-muted); color: var(--app-muted); }
-  }
-
-  .sim-summary {
-    margin: 4px 4px 10px;
-    font-size: 14px;
-    color: var(--app-text-secondary);
-
-    .sim-match { color: var(--app-good); }
-    .sim-differ { color: var(--app-poor); }
-    .sim-cant-judge { color: var(--app-muted); }
-  }
-
-  .sim-details {
-    margin: 0.5em 0 0;
   }
 
   .flag-details {
@@ -245,7 +226,7 @@
     .cast-details > div {
       width: 100%;
 
-      &.attackpower, &.hits {
+      &.hits {
         display: block;
       }
     }
@@ -333,7 +314,7 @@
         display: none;
       }
 
-      &.downtime, &.power, &.hits.failed, span.downtime-label, span.hits-label {
+      &.downtime, &.hits.failed, span.downtime-label, span.hits-label {
         display: none;
       }
 

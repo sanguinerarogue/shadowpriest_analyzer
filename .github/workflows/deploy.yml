@@ -1,7 +1,7 @@
 name: Deploy site
 
 # Builds main and publishes it to the gh-pages branch, which GitHub Pages serves at
-# https://sanguinerarogue.github.io/rogue_analyzer/
+# https://sanguinerarogue.github.io/shadowpriest_analyzer/
 on:
   push:
     branches: [main]
@@ -29,7 +29,7 @@ jobs:
 
       - run: yarn test --watch=false
 
-      - run: yarn build --base-href /rogue_analyzer/
+      - run: yarn build --base-href /shadowpriest_analyzer/
 
       - name: Publish to gh-pages
         uses: JamesIves/github-pages-deploy-action@v4
